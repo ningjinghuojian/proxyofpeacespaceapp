@@ -1,0 +1,62 @@
+// api/gitee-proxy.js
+export default async function handler(req, res) {
+  // 1. 配置你的 Gitee 仓库信息
+  const GITEE_REPO_BASE = 'https://gitee.com/peacerocket/PeaceSpace/raw/main'; // 仓库基础路径
+  const ALLOWED_ORIGINS = [
+    'http://localhost:5500', // 本地开发环境（你的前端地址）
+    'https://你的前端域名.com' // 生产环境前端域名（可选）
+  ];
+
+  // 2. 处理跨域（允许指定前端域名访问）
+  const origin = req.headers.origin;
+  if (origin && ALLOWED_ORIGINS.includes(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+  } else if (!origin) {
+    // 允许无 Origin 的请求（如 Postman 测试）
+    res.setHeader('Access-Control-Allow-Origin', '*');
+  }
+  res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+
+  // 3. 处理 OPTIONS 预检请求
+  if (req.method === 'OPTIONS') {
+    return res.status(204).end();
+  }
+
+  try {
+    // 4. 获取前端需要的文件路径（例如 data/articles.json）
+    const { path } = req.query;
+    if (!path) {
+      return res.status(400).json({ error: '请传入 path 参数（例如 ?path=data/articles.json）' });
+    }
+
+    // 5. 拼接 Gitee 完整文件 URL
+    const giteeFileUrl = `${GITEE_REPO_BASE}/${path}`;
+
+    // 6. Vercel 服务器请求 Gitee（服务器间无跨域限制）
+    const giteeRes = await fetch(giteeFileUrl, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/119.0.0.0 Safari/537.36'
+      }
+    });
+
+    // 7. 处理 Gitee 返回的数据
+    if (!giteeRes.ok) {
+      throw new Error(`Gitee 访问失败: ${giteeRes.status}（检查文件路径是否正确）`);
+    }
+
+    // 8. 根据文件类型返回数据（JSON 或文本）
+    const contentType = giteeRes.headers.get('content-type');
+    let data;
+    if (contentType?.includes('application/json')) {
+      data = await giteeRes.json();
+    } else {
+      data = await giteeRes.text();
+    }
+
+    res.status(200).send(data);
+
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+}
