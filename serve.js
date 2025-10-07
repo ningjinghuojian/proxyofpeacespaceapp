@@ -24,7 +24,8 @@ const CONFIG = {
   articlesJsonRemotePath: '/data/articles.json',
   videosJsonRemotePath: '/data/videos.json',
   projectsJsonRemotePath: '/data/projects.json',
-  articlesRemoteDir: '/articles'
+  articlesRemoteDir: '/articles',
+  imagesRemoteDir: '/images' // 新增图片根目录配置
 };
 
 // 延迟请求工具函数
@@ -128,11 +129,51 @@ const getArticleMdByTitle = async (req, res) => {
   }
 };
 
+// 新增：获取指定图片
+const getImage = async (req, res) => {
+  try {
+    const { imagesType, id } = req.params;
+    const { title } = req.query;
+    
+    // 验证参数
+    if (!imagesType || !['projects', 'articles'].includes(imagesType)) {
+      return res.status(400).json({ error: 'imagesType 参数必须为 projects 或 articles' });
+    }
+    
+    if (!id) {
+      return res.status(400).json({ error: '编号参数不能为空' });
+    }
+    
+    if (!title) {
+      return res.status(400).json({ error: '标题参数 title 不能为空' });
+    }
+    
+    // 构建图片路径
+    const sanitizedTitle = title.trim();
+    const imageFileName = `${sanitizedTitle}.webp`;
+    const remoteImagePath = `${CONFIG.imagesRemoteDir}/${imagesType}/${id}/${imageFileName}`;
+    
+    // 下载图片
+    const imageData = await downloadRemoteFile(remoteImagePath, false);
+    if (!imageData) {
+      return res.status(404).json({ error: `未找到图片：${sanitizedTitle}.webp` });
+    }
+    
+    // 设置响应头并发送图片
+    res.setHeader('Content-Type', 'image/webp');
+    return res.send(imageData);
+  } catch (error) {
+    console.error(`[获取图片失败]：${error.message}`);
+    return res.status(500).json({ error: '获取图片内容失败' });
+  }
+};
+
 // 配置路由
 app.get('/api/data/articles', getArticlesJson);
 app.get('/api/data/videos', getVideosJson);
 app.get('/api/data/projects', getProjectsJson);
 app.get('/api/articles', getArticleMdByTitle);
+app.get('/api/images/:imagesType/:id', getImage); // 新增图片路由
 
 // 启动服务器
 app.listen(port, () => {
@@ -142,4 +183,5 @@ app.listen(port, () => {
   console.log(`- GET http://localhost:${port}/api/data/videos`);
   console.log(`- GET http://localhost:${port}/api/data/projects`);
   console.log(`- GET http://localhost:${port}/api/articles?title=文章标题`);
+  console.log(`- GET http://localhost:${port}/api/images/:imagesType/:id?title=图片标题`); // 新增图片接口说明
 });
